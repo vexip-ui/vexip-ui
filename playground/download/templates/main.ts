@@ -1,4 +1,5 @@
-import 'vexip-ui/dist/style.css'
+import 'vexip-ui/css/index.css'
+import 'vexip-ui/themes/dark/index.css'
 
 import { createApp } from 'vue'
 

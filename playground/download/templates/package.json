@@ -1,17 +1,19 @@
 {
   "name": "vexip-ui-project",
   "version": "0.0.0",
+  "type": "module",
   "scripts": {
     "build": "vite build",
     "dev": "vite"
   },
   "dependencies": {
     "@vexip-ui/icons": "^1.2.1",
+    "lucide-vue-next": "^0.511.0",
     "vexip-ui": "^2.3.26",
     "vue": "^3.3.4"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^5.2.4",
-    "vite": "^6.4.1"
+    "@vitejs/plugin-vue": "^6.0.11",
+    "vite": "^8.3.8"
   }
 }

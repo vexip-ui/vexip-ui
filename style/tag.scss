@@ -23,7 +23,7 @@ $tag: map.merge(
     default-font-size: value('font-size-base'),
     large-font-size: value('font-size-primary'),
     close-color: value('content-color-secondary'),
-    d-color: value('border-color-light-1')
+    d-color: value('border-color-light-1'),
   ),
   $tag
 );
@@ -65,7 +65,7 @@ $tag: map.merge(
       'tag',
       (
         h-padding: 12px,
-        radius: 14px
+        radius: 14px,
       )
     );
   }
@@ -145,7 +145,7 @@ $tag: map.merge(
           bg-color: 'color' $type 'base',
           b-color: 'color' $type 'base',
           close-color: 'color-white',
-          d-color: 'color' $type 'light-3'
+          d-color: 'color' $type 'light-3',
         )
       );
     }
@@ -155,7 +155,7 @@ $tag: map.merge(
       @include define-tag-style(
         (
           color: 'color' $type 'base',
-          close-color: 'color' $type 'base'
+          close-color: 'color' $type 'base',
         )
       );
     }
@@ -163,7 +163,7 @@ $tag: map.merge(
     &--simple#{&}--#{$type} {
       @include define-tag-style(
         (
-          bg-color: 'color' $type 'opacity-8'
+          bg-color: 'color' $type 'opacity-8',
         )
       );
     }
@@ -178,7 +178,7 @@ $tag: map.merge(
     'cyan': rgb(19 194 194),
     'navy': rgb(47 65 224),
     'gold': rgb(236 202 11),
-    'purple': rgb(114 46 209)
+    'purple': rgb(114 46 209),
   );
 
   @each $name in map.keys($preset-color-map) {
@@ -190,7 +190,6 @@ $tag: map.merge(
           (
             color: 'color-white',
             close-color: 'color-white',
-            d-color: 'color' $color 'light-2'
           )
         );
 

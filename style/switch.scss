@@ -20,7 +20,7 @@ $switch: map.merge(
     icon-color: value('color-black'),
     icon-color-loading: value('color-primary-base'),
     circle-opacity: 0,
-    radius-rectangle: value('radius-base')
+    radius-rectangle: value('radius-base'),
   ),
   $switch
 );
@@ -55,7 +55,7 @@ $switch: map.merge(
     @include define-preset-values(
       'switch',
       (
-        height: 18px
+        height: 18px,
       )
     );
   }
@@ -64,7 +64,7 @@ $switch: map.merge(
     @include define-preset-values(
       'switch',
       (
-        height: 26px
+        height: 26px,
       )
     );
   }
@@ -164,9 +164,10 @@ $switch: map.merge(
           bg-color: 'color' $state 'light-1',
           bg-color-open: 'color' $state 'light-1',
           s-color-focus: 'color' $state 'opacity-6',
-          circle-opacity: 80%
         )
       );
+
+      @include define-css-var('switch-circle-opacity', 80%);
     }
   }
 

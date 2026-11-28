@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import autoprefixer from 'autoprefixer'
+import { browserTargets, lightningcss, productionMinify } from '../scripts/build-options'
 
 const upstreamPkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf-8'))
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'))
@@ -40,10 +41,6 @@ export default defineConfig(({ command }) => {
       ],
       dedupe: useServer ? ['../components', 'vue'] : ['vue', 'vexip-ui'],
     },
-    esbuild: {
-      drop: ['debugger'],
-      pure: ['console.log'],
-    },
     server: {
       port: 6012,
       host: true,
@@ -52,6 +49,8 @@ export default defineConfig(({ command }) => {
       },
     },
     build: {
+      target: browserTargets,
+      rolldownOptions: { output: { minify: productionMinify } },
       chunkSizeWarningLimit: 10 * 1024,
     },
     optimizeDeps: {
@@ -69,6 +68,7 @@ export default defineConfig(({ command }) => {
       port: 6012,
     },
     css: {
+      lightningcss,
       postcss: {
         plugins: [autoprefixer],
       },

@@ -12,7 +12,7 @@
           <div
             :style="{
               padding: meta.ghost ? 'var(--ghost-padding)' : '0',
-              backgroundColor: meta.ghost ? 'var(--ghost-bg-color)' : undefined
+              backgroundColor: meta.ghost ? 'var(--ghost-bg-color)' : undefined,
             }"
           >
             <template v-for="type in buttonTypes" :key="type">
@@ -195,7 +195,7 @@
           @click="
             Confirm.open({
               content: 'Confirm to submit?',
-              confirmType: 'success'
+              confirmType: 'success',
             })
           "
         >
@@ -313,7 +313,7 @@
               Message[type.type]({
                 ...messageOptions,
                 color: meta.color,
-                background: meta.background
+                background: meta.background,
               })
             "
           >
@@ -334,7 +334,7 @@
               Notice[type.type]({
                 ...messageOptions,
                 color: meta.color,
-                background: meta.background
+                background: meta.background,
               })
             "
           >
@@ -472,7 +472,7 @@
 import { ref } from 'vue'
 
 import { ArrowUpFromBracket } from '@vexip-ui/icons'
-import ThemeSwitch from '../docs/common/theme-switch.vue'
+import ThemeSwitch from '../docs/.vitepress/theme/components/theme-switch.vue'
 import { Confirm, Message, Notice } from '../components'
 import { defineFilter } from '../components/table'
 

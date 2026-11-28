@@ -1,6 +1,6 @@
 # Vite Vue Starter
 
-This is a project template using [Vite](https://vitejs.dev/). It requires [Node.js](https://nodejs.org) v14+.
+This is a project template using [Vite](https://vitejs.dev/). It requires [Node.js](https://nodejs.org) 20.19+ (20.x) or 22.12+.
 
 To start:
 
