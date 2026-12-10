@@ -21,8 +21,8 @@ import type {
   DatePickerType,
   DateShortcut,
   DateShortcutsPlacement,
-  DateTimeType,
   DateType,
+  DateUnitType,
   DisabledTime,
   TimeType,
 } from './symbol'
@@ -35,15 +35,15 @@ const props = defineProps({
     validator: (value: DatePickerType) => datePickerTypes.includes(value),
   },
   enabled: {
-    type: Object as PropType<Record<DateTimeType, boolean>>,
+    type: Object as PropType<Record<DateUnitType, boolean>>,
     default: () => ({}),
   },
   startValue: {
-    type: Object as PropType<Record<DateTimeType, number>>,
+    type: Object as PropType<Record<DateUnitType, number>>,
     default: null,
   },
   endValue: {
-    type: Object as PropType<Record<DateTimeType, number>>,
+    type: Object as PropType<Record<DateUnitType, number>>,
     default: null,
   },
   shortcuts: {
@@ -79,11 +79,11 @@ const props = defineProps({
     default: false,
   },
   startActivated: {
-    type: Object as PropType<Record<DateTimeType, boolean>>,
+    type: Object as PropType<Record<DateUnitType, boolean>>,
     default: () => ({}),
   },
   endActivated: {
-    type: Object as PropType<Record<DateTimeType, boolean>>,
+    type: Object as PropType<Record<DateUnitType, boolean>>,
     default: () => ({}),
   },
   min: {
@@ -95,6 +95,10 @@ const props = defineProps({
     default: null,
   },
   disabledTime: {
+    type: Object as PropType<DisabledTime>,
+    default: () => ({}),
+  },
+  endDisabledTime: {
     type: Object as PropType<DisabledTime>,
     default: () => ({}),
   },
@@ -190,10 +194,10 @@ const isDatetime = computed(() => {
 const calendarValue = computed(() => {
   return props.range
     ? startActivated.value || endActivated.value
-      ? [getStringValue('start'), getStringValue('end')]
+      ? [getDateValue('start'), getDateValue('end')]
       : ['', '']
     : startActivated.value
-      ? getStringValue('start')
+      ? getDateValue('start')
       : ''
 })
 const weekDays = computed(() => {
@@ -215,6 +219,12 @@ watch(
   },
   { immediate: true },
 )
+watch(
+  () => props.type,
+  type => {
+    currentPanel.value = type === 'year' ? 'year' : type === 'month' ? 'month' : 'date'
+  },
+)
 
 onMounted(() => {
   refreshCalendar('start')
@@ -222,10 +232,15 @@ onMounted(() => {
 
 defineExpose({ refreshCalendar })
 
-function getStringValue(type: 'start' | 'end') {
+function getDateValue(type: 'start' | 'end') {
   const value = type === 'start' ? props.startValue : props.endValue
 
-  return value ? `${value.year}-${value.month}-${value.date}` : ''
+  if (!value) return ''
+
+  const date = new Date(0)
+  date.setFullYear(value.year, value.month - 1, value.date)
+  date.setHours(0, 0, 0, 0)
+  return date
 }
 
 function getMonthLabel(index: number) {
@@ -261,7 +276,7 @@ function handleShortcut(index: number) {
 }
 
 function handleSelectDate(date: Date) {
-  emitChange([date.getFullYear(), date.getMonth() + 1, date.getDate()])
+  emitChange(new Date(date.getFullYear(), date.getMonth(), date.getDate()))
 }
 
 function handleSelectYear(year: number) {
@@ -272,7 +287,7 @@ function handleSelectYear(year: number) {
   if (props.type !== 'year') {
     togglePanel('month')
   } else {
-    emitChange([year, 1, 1])
+    emitChange(new Date(year, 0, 1))
   }
 }
 
@@ -284,12 +299,12 @@ function handleSelectMonth(month: number) {
   if (props.type !== 'month') {
     togglePanel('date')
   } else {
-    emitChange([calendarYear.value, month, 1])
+    emitChange(new Date(calendarYear.value, month - 1, 1))
   }
 }
 
-function emitChange(values: number[]) {
-  emit('change', values)
+function emitChange(date: Date) {
+  emit('change', date)
 }
 
 function handleStartTimeChange(type: TimeType, time: number) {
@@ -518,8 +533,9 @@ function handleShortcutsResize(entry: ResizeObserverEntry) {
   <div
     :class="{
       [nh.be('panel')]: true,
+      [nh.bem('panel', type)]: true,
       [nh.bem('panel', 'vertical')]:
-        shortcuts.length && (shortcutsPlacement === 'top' || shortcutsPlacement === 'bottom')
+        shortcuts.length && (shortcutsPlacement === 'top' || shortcutsPlacement === 'bottom'),
     }"
     :aria-labelledby="labeledBy"
     :style="panelStyle"
@@ -531,7 +547,7 @@ function handleShortcutsResize(entry: ResizeObserverEntry) {
           nh.be('list'),
           nh.bem('list', 'sub'),
           nh.be('shortcuts'),
-          nh.bem('shortcuts', shortcutsPlacement)
+          nh.bem('shortcuts', shortcutsPlacement),
         ]"
       >
         <div
@@ -610,7 +626,7 @@ function handleShortcutsResize(entry: ResizeObserverEntry) {
                   [nh.bem('year-item', 'selected')]: isSelectedYear(item),
                   [nh.bem('year-item', 'next')]: index > 9,
                   [nh.bem('year-item', 'disabled')]: isDisabledYear(item),
-                  [nh.bem('year-item', 'in-range')]: isYearInRange(item)
+                  [nh.bem('year-item', 'in-range')]: isYearInRange(item),
                 }"
                 @click.stop="handleSelectYear(item)"
                 @mouseenter="handleYearHover(item)"
@@ -643,7 +659,7 @@ function handleShortcutsResize(entry: ResizeObserverEntry) {
                   [nh.be('month-item')]: true,
                   [nh.bem('month-item', 'selected')]: isSelectedMonth(index),
                   [nh.bem('month-item', 'disabled')]: isDisabledMonth(index),
-                  [nh.bem('month-item', 'in-range')]: isMonthInRange(index)
+                  [nh.bem('month-item', 'in-range')]: isMonthInRange(index),
                 }"
                 @click.stop="handleSelectMonth(index)"
                 @mouseenter="handleMonthHover(index)"
@@ -677,6 +693,7 @@ function handleShortcutsResize(entry: ResizeObserverEntry) {
               :max="max"
               :week-start="weekStart"
               :week-days="weekDays"
+              :select-row="type === 'week'"
               @select="handleSelectDate"
               @hover="handleHoverDate"
             >
@@ -718,7 +735,7 @@ function handleShortcutsResize(entry: ResizeObserverEntry) {
               :second="endValue.second"
               :candidate="3"
               :steps="steps"
-              :disabled-time="disabledTime"
+              :disabled-time="endDisabledTime"
               :no-transition="staticWheel"
               @change="handleEndTimeChange"
             ></TimeWheel>

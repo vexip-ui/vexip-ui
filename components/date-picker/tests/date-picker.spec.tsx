@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 
-import { globalIcons } from '@vexip-ui/config'
+import { configProps, globalIcons } from '@vexip-ui/config'
 import { Github } from 'lucide-vue-next'
 import { format } from '@vexip-ui/utils'
 import { DatePicker } from '..'
+import DatePanel from '../date-panel.vue'
+import CalendarCell from '../../calendar/calendar-cell.vue'
+import TimeWheel from '../time-wheel.vue'
 
 vi.useFakeTimers()
 
@@ -21,6 +24,76 @@ function nextFrame() {
 }
 
 describe('DatePicker', () => {
+  it('keeps a datetime boundary day selectable while constraining its time', () => {
+    const wrapper = mount(DatePicker, {
+      props: {
+        type: 'datetime',
+        visible: true,
+        value: new Date(2026, 0, 7, 12),
+        min: new Date(2026, 0, 7, 10),
+        max: new Date(2026, 0, 7, 18),
+      },
+    })
+    const panel = wrapper.findComponent(DatePanel)
+    expect(panel.props('disabledDate')(new Date(2026, 0, 7))).toBe(false)
+    expect(panel.props('disabledDate')(new Date(2026, 0, 6))).toBe(true)
+    expect(panel.props('disabledDate')(new Date(2026, 0, 8))).toBe(true)
+    expect(wrapper.vm.startError).toBe(false)
+    wrapper.vm.startState.dateValue.hour = 9
+    expect(wrapper.vm.startError).toBe(true)
+    wrapper.vm.startState.dateValue.hour = 19
+    expect(wrapper.vm.startError).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('uses separate time limits for each end of a datetime range', async () => {
+    const start = new Date(2026, 0, 7, 12)
+    const max = new Date(2026, 0, 8, 18)
+    const wrapper = mount(DatePicker, {
+      props: {
+        type: 'datetime',
+        visible: true,
+        range: true,
+        min: start,
+        max,
+        value: [start, new Date(2026, 0, 8, 17)],
+      },
+    })
+    const [startWheel, endWheel] = wrapper.findAllComponents(TimeWheel)
+    expect(startWheel.props('disabledTime').hour!(19)).toBe(false)
+    expect(endWheel.props('disabledTime').hour!(19)).toBe(true)
+    expect(endWheel.props('disabledTime').hour!(8)).toBe(false)
+    expect(endWheel.props('disabledTime').second!(18, 0, 1)).toBe(true)
+
+    const input = wrapper.findAll('.vxp-date-picker__input')[1]
+    await input.findAll('[role="spinbutton"]')[3].trigger('click')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    const confirm = wrapper.find('.vxp-date-picker__action').findAll('button')[1]
+    expect(confirm.element.disabled).toBe(true)
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('update:value')).toBeUndefined()
+    await input.trigger('keydown', { key: 'ArrowUp' })
+    await confirm.trigger('click')
+    expect(wrapper.emitted('update:value')).toEqual([[[+start, +max]]])
+    wrapper.unmount()
+  })
+
+  it('inherits the calendar week start and keeps a draft date when it changes', async () => {
+    const wrapper = mount(DatePicker, {
+      props: { type: 'date', visible: true, value: new Date(2026, 0, 7) },
+      global: { plugins: [app => configProps({ calendarBase: { weekStart: 1 } }, app)] },
+    })
+    expect(wrapper.findComponent(CalendarCell).props('date').getDay()).toBe(1)
+    await wrapper.findAll('[role="spinbutton"]')[2].trigger('click')
+    const input = wrapper.find('.vxp-date-picker__input')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await wrapper.setProps({ weekStart: 0 })
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('update:value')).toEqual([[+new Date(2026, 0, 8)]])
+    wrapper.unmount()
+  })
+
   it('render', () => {
     const wrapper = mount(DatePicker, {
       props: { visible: true },
