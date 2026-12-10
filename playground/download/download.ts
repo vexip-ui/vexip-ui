@@ -1,4 +1,5 @@
 import { saveAs } from 'file-saver'
+import { compare } from 'compare-versions'
 
 import index from './templates/index.html?raw'
 import main from './templates/main.ts?raw'
@@ -18,9 +19,11 @@ export async function downloadProject(store: ReplStore) {
     ...store.versions,
   }
 
-  for (const name of Object.keys(pkg.dependencies)) {
+  const dependencies = { ...pkg.dependencies }
+
+  for (const name of Object.keys(dependencies) as Array<keyof typeof dependencies>) {
     if (versions[name]) {
-      ;(pkg.dependencies as any)[name] = `${versions[name]}`
+      dependencies[name] = versions[name]
     }
   }
 
@@ -36,8 +39,13 @@ export async function downloadProject(store: ReplStore) {
 
   // basic structure
   zip.file('index.html', index)
-  zip.file('package.json', JSON.stringify(pkg, null, 2) + '\n')
-  zip.file('vite.config.js', config)
+  zip.file('package.json', JSON.stringify({ ...pkg, dependencies }, null, 2) + '\n')
+  // 旧版样式已压缩，跳过 Lightning CSS 对非法变量名的再次解析。
+  const legacyCss = compare(versions['vexip-ui'] || __VERSION__, '2.3.40', '<=')
+  zip.file(
+    'vite.config.js',
+    config.replace('/* __LEGACY_CSS__ */', legacyCss ? 'cssMinify: false' : ''),
+  )
   zip.file('README.md', readme)
 
   zip.file('src/main.ts', main)

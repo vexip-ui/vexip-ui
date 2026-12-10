@@ -47,7 +47,9 @@ const formatters: Formatters = {
   y(date, match) {
     const year = date.getFullYear()
 
-    return match.length === 4 ? year : (year % 1000) % 100
+    if (match === 'yy') return doubleDigits(year % 100)
+
+    return match.length === 4 ? year : year % 100
   },
   M(date, match) {
     const month = date.getMonth() + 1
@@ -83,9 +85,10 @@ const formatters: Formatters = {
 
 const formatRegExp = /[yMdHmsq](\w)*|./g
 const quotationRegExp = /'(.+?)'/g
+const isoDateOnlyRegExp = /^(?:\d{4}|[+-]\d{6})(?:-\d{2}){0,2}$/
 
 /**
- * 将任意可转为 `Date` 对象的变量转为一个新日期
+ * 将任意可转为 `Date` 对象的变量转为一个新日期，ISO 纯日期按本地零点解析
  *
  * @param any 任意可转换的值
  * @param strict 是否在传入非法值时抛错
@@ -93,6 +96,10 @@ const quotationRegExp = /'(.+?)'/g
  * @returns 转换后的 `Date` 对象
  */
 export function toDate(any: Dateable, strict = false) {
+  if (typeof any === 'string' && isoDateOnlyRegExp.test(any)) {
+    any += 'T00:00:00'
+  }
+
   const date = new Date(any)
 
   if (strict && Number.isNaN(+date)) {
@@ -100,9 +107,7 @@ export function toDate(any: Dateable, strict = false) {
   }
 
   if (typeof any === 'string' && !any.includes(':')) {
-    date.setHours(0)
-    date.setMinutes(0)
-    date.setSeconds(0)
+    date.setHours(0, 0, 0, 0)
   }
 
   return date
@@ -595,19 +600,17 @@ export function startOfQuarter(date: Dateable) {
  * @returns 新的开始日期
  */
 export function startOfYear(date: Dateable, startOn = 0) {
-  startOn = startOn % 11
+  startOn %= YEAR_ON_MONTHS
 
   if (startOn < 0) {
-    startOn += 11
+    startOn += YEAR_ON_MONTHS
   }
 
   date = toDate(date)
 
-  const month = date.getMonth()
-  const difference = (month < startOn ? 11 : 0) + month - startOn
+  const year = date.getFullYear() - (date.getMonth() < startOn ? 1 : 0)
 
-  date.setMonth(date.getMonth() - difference)
-  date.setDate(1)
+  date.setFullYear(year, startOn, 1)
   date.setHours(0, 0, 0, 0)
 
   return date
@@ -637,7 +640,7 @@ export function differenceMilliseconds(left: Dateable, right: Dateable) {
  * @returns 相差的秒数
  */
 export function differenceSeconds(left: Dateable, right: Dateable) {
-  const diff = differenceMilliseconds(left, right) / SECOND_ON_MILLISECONDS
+  const diff = differenceMilliseconds(left, right) / SECOND_ON_MILLS
 
   return diff > 0 ? Math.floor(diff) : Math.ceil(diff)
 }
@@ -651,7 +654,7 @@ export function differenceSeconds(left: Dateable, right: Dateable) {
  * @returns 相差的分钟数
  */
 export function differenceMinutes(left: Dateable, right: Dateable) {
-  const diff = differenceMilliseconds(left, right) / MINUTE_ON_MILLISECONDS
+  const diff = differenceMilliseconds(left, right) / MINUTE_ON_MILLS
 
   return diff > 0 ? Math.floor(diff) : Math.ceil(diff)
 }
@@ -665,13 +668,20 @@ export function differenceMinutes(left: Dateable, right: Dateable) {
  * @returns 相差的小时数
  */
 export function differenceHours(left: Dateable, right: Dateable) {
-  const diff = differenceMilliseconds(left, right) / HOUR_ON_MILLISECONDS
+  const diff = differenceMilliseconds(left, right) / HOUR_ON_MILLS
 
   return diff > 0 ? Math.floor(diff) : Math.ceil(diff)
 }
 
+/** 将本地年月日映射到 UTC 零点，消除时区偏移变化对日历天数差的影响 */
+function getCalendarDayTime(value: Dateable) {
+  const date = toDate(value)
+
+  return new Date(0).setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
 /**
- * 比较两个日期相差的天数
+ * 比较两个日期相差的日历天数
  *
  * @param left 原始日期
  * @param right 原始日期
@@ -679,10 +689,7 @@ export function differenceHours(left: Dateable, right: Dateable) {
  * @returns 相差的天数
  */
 export function differenceDays(left: Dateable, right: Dateable) {
-  left = startOfDay(left)
-  right = startOfDay(right)
-
-  return (right.getTime() - left.getTime()) / DAY_ON_MILLISECONDS
+  return (getCalendarDayTime(right) - getCalendarDayTime(left)) / DAY_ON_MILLISECONDS
 }
 
 /**
@@ -690,15 +697,15 @@ export function differenceDays(left: Dateable, right: Dateable) {
  *
  * @param left 原始日期
  * @param right 原始日期
- * @param weekStart 设定周的第一天，默认为周日（0 表示周日）
+ * @param weekStartOn 设定周的第一天，默认为周日
  *
  * @returns 相差的周数
  */
-export function differenceWeeks(left: Dateable, right: Dateable, weekStart = 0) {
-  left = startOfWeek(left, weekStart)
-  right = startOfWeek(right, weekStart)
+export function differenceWeeks(left: Dateable, right: Dateable, weekStartOn = 0) {
+  left = startOfWeek(left, weekStartOn)
+  right = startOfWeek(right, weekStartOn)
 
-  return (right.getTime() - left.getTime()) / WEEK_ON_MILLISECONDS
+  return differenceDays(left, right) / WEEK_ON_DAYS
 }
 
 /**
@@ -924,18 +931,13 @@ export function differenceFullYears(left: Dateable, right: Dateable) {
  * @returns 对应日期
  */
 export function yearWeekToDate(year: number, week: number, startOn = 0): Date {
-  startOn = startOn % 7
+  const date = new Date(0)
+  date.setFullYear(year, 0, 1)
+  const offset = (date.getDay() - (startOn % WEEK_ON_DAYS) + WEEK_ON_DAYS) % WEEK_ON_DAYS
 
-  if (startOn < 0) {
-    startOn += 7
-  }
-
-  // 创建该年1月1日的日期对象
-  const date = new Date(year, 0, 1)
-  const day = date.getDay()
-  const difference = (day < startOn ? 7 : 0) + day - startOn
-
-  date.setDate(date.getDate() - difference + (week - 1) * 7)
+  // 从元旦直接定位目标周，避免首周缺失的本地日期导致后续每周都偏移一天。
+  date.setDate(1 - offset + (week - 1) * WEEK_ON_DAYS)
+  date.setHours(0, 0, 0, 0)
 
   return date
 }
@@ -954,21 +956,9 @@ export function getWeekYear(date: Dateable, startOn = 0): number {
  * 获取指定周年的周数（52 或 53）
  */
 export function getWeeksInYear(year: number, startOn = 0): number {
-  return Math.round(
-    calendarDayDifference(yearWeekToDate(year + 1, 1, startOn), yearWeekToDate(year, 1, startOn)) /
-      7,
-  )
-}
-
-/**
- * 以 UTC 日序比较本地日历日期，避免夏令时影响整日差值
- */
-function calendarDayDifference(date: Date, other: Date): number {
-  return (
-    (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
-      Date.UTC(other.getFullYear(), other.getMonth(), other.getDate())) /
-    DAY_ON_MILLISECONDS
-  )
+  const first = yearWeekToDate(year, 1, startOn)
+  const next = yearWeekToDate(year + 1, 1, startOn)
+  return Math.round(differenceDays(first, next) / WEEK_ON_DAYS)
 }
 
 /**
@@ -982,7 +972,6 @@ function calendarDayDifference(date: Date, other: Date): number {
 export function getWeekOfYear(date: Dateable, startOn = 0): number {
   date = startOfDay(date)
   const firstWeekStart = yearWeekToDate(getWeekYear(date, startOn), 1, startOn)
-  const diffDays = calendarDayDifference(date, firstWeekStart)
-
-  return Math.floor(diffDays / 7) + 1
+  // 若时区跳过了某个周起始日，实际日历间距会相差一天。
+  return Math.round(differenceWeeks(firstWeekStart, date, startOn)) + 1
 }

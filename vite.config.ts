@@ -9,7 +9,7 @@ import vueJsx from '@vitejs/plugin-vue-jsx'
 import glob from 'fast-glob'
 import MagicString from 'magic-string'
 import { visualizer } from 'rollup-plugin-visualizer'
-import { components } from './scripts/constant'
+import { browserTargets, moduleEntryName, productionMinify } from './scripts/build-options'
 
 import type { LogLevel, Plugin, UserConfig } from 'vite'
 
@@ -33,6 +33,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
     cwd: __dirname,
     absolute: true,
     onlyFiles: true,
+    ignore: ['**/tests/**'],
   })
 
   input.push(resolve(__dirname, 'index.ts'))
@@ -50,40 +51,36 @@ export default defineConfig(async (): Promise<UserConfig> => {
         // { find: '@vexip-ui/config', replacement: resolve(__dirname, 'common/config/src') }
       ],
     },
-    esbuild: {
-      drop: ['debugger'],
-      pure: ['console.log'],
-    },
     build: {
+      target: browserTargets,
       outDir: 'es',
       sourcemap: true,
       lib: {
         entry: resolve(__dirname, 'index.ts'),
         name: 'VexipUI',
       },
-      rollupOptions: {
+      rolldownOptions: {
         input,
         external,
         output: [
           {
             format: 'cjs',
+            minify: productionMinify,
             preserveModules: true,
             preserveModulesRoot: __dirname,
             dir: 'lib',
-            entryFileNames: '[name].cjs',
+            entryFileNames: chunk => entryName(chunk.facadeModuleId, 'cjs'),
           },
           {
             format: 'es',
+            minify: productionMinify,
             preserveModules: true,
             preserveModulesRoot: __dirname,
             dir: 'es',
-            entryFileNames: '[name].mjs',
+            entryFileNames: chunk => entryName(chunk.facadeModuleId, 'mjs'),
           },
         ],
         treeshake: false,
-      },
-      commonjsOptions: {
-        sourceMap: false,
       },
       chunkSizeWarningLimit: 10000,
     },
@@ -101,7 +98,6 @@ export default defineConfig(async (): Promise<UserConfig> => {
 })
 
 function createResolvePlugin(): Plugin {
-  const files = new Set([...components, 'preset', 'dark'])
   const rootRE = /vexip-ui\//g
 
   return {
@@ -125,39 +121,8 @@ function createResolvePlugin(): Plugin {
       }
     },
 
-    buildStart() {
-      for (const name of files) {
-        this.emitFile({
-          type: 'chunk',
-          id: resolve('components', name, 'style.ts'),
-          name: `style/${name}`,
-        })
-        this.emitFile({
-          type: 'chunk',
-          id: resolve('components', name, 'css.ts'),
-          name: `css/${name}`,
-        })
-      }
-
-      this.emitFile({
-        type: 'chunk',
-        id: resolve('components', 'style.ts'),
-        name: 'style/index',
-      })
-      this.emitFile({
-        type: 'chunk',
-        id: resolve('components', 'css.ts'),
-        name: 'css/index',
-      })
-    },
-
     renderChunk(code, chunk) {
-      if (
-        files.has(chunk.name.substring('style/'.length)) ||
-        files.has(chunk.name.substring('css/'.length)) ||
-        chunk.name === 'style/index' ||
-        chunk.name === 'css/index'
-      ) {
+      if (styleEntryName(chunk.facadeModuleId)) {
         code = code.replace(rootRE, '../../')
 
         return {
@@ -167,4 +132,13 @@ function createResolvePlugin(): Plugin {
       }
     },
   }
+}
+
+function styleEntryName(id: string | null) {
+  const match = id?.match(/\/components\/(?:([^/]+)\/)?(style|css)\.ts$/)
+  return match && `${match[2]}/${match[1] || 'index'}`
+}
+
+function entryName(id: string | null, extension: string) {
+  return `${styleEntryName(id) || moduleEntryName(id, __dirname)}.${extension}`
 }

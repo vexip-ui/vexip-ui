@@ -7,6 +7,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import dts from 'vite-plugin-dts'
+import { browserTargets, lightningcss, productionMinify } from './scripts/build-options'
 
 import type { LogLevel } from 'vite'
 
@@ -42,11 +43,9 @@ export default defineConfig(async () => {
         },
       ],
     },
-    esbuild: {
-      drop: ['debugger'],
-      pure: ['console.log'],
-    },
+    css: { lightningcss },
     build: {
+      target: browserTargets,
       outDir,
       sourcemap: true,
       lib: {
@@ -55,16 +54,14 @@ export default defineConfig(async () => {
         name: 'VexipUI',
         fileName: format => `vexip-ui.${format === 'es' ? 'mjs' : format === 'cjs' ? 'cjs' : 'js'}`,
       },
-      rollupOptions: {
+      rolldownOptions: {
         external: ['vue'],
         output: {
+          minify: productionMinify,
           globals: {
             vue: 'Vue',
           },
         },
-      },
-      commonjsOptions: {
-        sourceMap: false,
       },
       chunkSizeWarningLimit: 10000,
     },

@@ -4,6 +4,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
+import projects from './vitest.workspace.js'
 
 const rootDir = __dirname
 const dirs = readdirSync(__dirname).filter(f => statSync(resolve(rootDir, f)).isDirectory())
@@ -23,6 +24,7 @@ export default defineConfig({
     include: ['@vexip-ui/icons'],
   },
   test: {
+    projects,
     include: ['components/*/tests/*.spec.{ts,tsx}'],
     environment: 'happy-dom',
     clearMocks: true,
@@ -34,7 +36,7 @@ export default defineConfig({
         '**/*.css.ts',
       ],
       reporter: ['text', 'html'],
-      extension: ['ts', 'tsx', 'vue'],
+      include: ['**/*.{ts,tsx,vue}'],
     },
     testTimeout: 10000,
   },

@@ -166,6 +166,7 @@ const firstSelected = ref<number | undefined>()
 const hoveredDate = ref(new Date())
 const staticWheel = ref(false)
 const dateUnitOrder = ref<DateUnitType[]>([])
+let weekPrefix: number | null = null
 
 const { timer } = useSetTimeout()
 
@@ -189,8 +190,17 @@ const mergedLocale = computed(() => {
 
   return isObject(props.locale) ? mergeObjects(locale, props.locale) : locale
 })
+const calendarProps = useProps(
+  'calendarBase',
+  {
+    get weekStart() {
+      return props.weekStart
+    },
+  },
+  { weekStart: 0 },
+)
 const weekStart = computed(() => {
-  const value = props.weekStart ?? 0
+  const value = calendarProps.weekStart
 
   return Number.isInteger(value) ? ((value % 7) + 7) % 7 : 0
 })
@@ -277,7 +287,7 @@ const showClear = computed(() => {
   return !props.disabled && !readonly.value && props.clearable && isHover.value && !!lastValue.value
 })
 const min = computed(() => {
-  if (props.min) {
+  if (props.min != null) {
     let date = rawValueToDate(props.min, invalidDate)
 
     if (Number.isNaN(+date)) return -Infinity
@@ -302,7 +312,7 @@ const min = computed(() => {
   return -Infinity
 })
 const max = computed(() => {
-  if (props.max) {
+  if (props.max != null) {
     let date = rawValueToDate(props.max, invalidDate)
 
     if (Number.isNaN(+date)) return Infinity
@@ -336,44 +346,12 @@ const reversed = computed(() => {
 
   return min.value > max.value
 })
-const startMinTime = computed(() => {
-  if (props.type === 'datetime' && props.min && !differenceDays(props.min, startState.getDate())) {
-    return getTime(props.min)
-  }
+function timeBoundOnDate(bound: Dateable | null | undefined, date: Date) {
+  return props.type === 'datetime' && bound != null && differenceDays(bound, date) === 0
+    ? getTime(bound)
+    : ''
+}
 
-  return ''
-})
-const startMaxTime = computed(() => {
-  if (props.type === 'datetime' && props.max && !differenceDays(props.max, startState.getDate())) {
-    return getTime(props.max)
-  }
-
-  return ''
-})
-const endMinTime = computed(() => {
-  if (
-    props.type === 'datetime' &&
-    props.range &&
-    props.min &&
-    !differenceDays(props.min, startState.getDate())
-  ) {
-    return getTime(props.min)
-  }
-
-  return ''
-})
-const endMaxTime = computed(() => {
-  if (
-    props.type === 'datetime' &&
-    props.range &&
-    props.max &&
-    !differenceDays(props.max, startState.getDate())
-  ) {
-    return getTime(props.max)
-  }
-
-  return ''
-})
 const startReversed = computed(() => {
   if (!props.range) return false
 
@@ -403,14 +381,15 @@ const startReversed = computed(() => {
 })
 const dateSeparator = computed(() => props.dateSeparator ?? (props.type === 'week' ? '-' : '/'))
 
-const startTimeBound = useTimeBound(startMinTime, startMaxTime)
-const endTimeBound = useTimeBound(endMinTime, endMaxTime)
+const startTimeBound = useTimeBound(
+  computed(() => timeBoundOnDate(props.min, startState.getDate())),
+  computed(() => timeBoundOnDate(props.max, startState.getDate())),
+)
+const endTimeBound = useTimeBound(
+  computed(() => timeBoundOnDate(props.min, endState.getDate())),
+  computed(() => timeBoundOnDate(props.max, endState.getDate())),
+)
 
-const isTimeDisabled = computed(() => {
-  return currentState.value === 'start'
-    ? startTimeBound.isTimeDisabled
-    : endTimeBound.isTimeDisabled
-})
 const startError = computed(() => {
   const { hour, minute, second } = startState.dateValue
   const { isTimeDisabled } = startTimeBound
@@ -437,15 +416,16 @@ const endError = computed(() => {
     isTimeDisabled.second(hour, minute, second)
   )
 })
+const hasError = computed(() => startError.value || endError.value)
 const noActionMode = computed(() => props.type !== 'datetime' && props.noAction)
 
 watch(() => props.type, parseFormat)
-watch([() => props.type, weekStart], () => {
+watch([() => props.type, () => props.type === 'week' && weekStart.value], () => {
   const value = props.value ?? (lastValue.value ? lastValue.value.split('|') : null)
 
   parseValue(value)
   firstSelected.value = undefined
-  lastValue.value = (Array.isArray(value) ? value.some(Boolean) : value) ? getStringValue() : ''
+  lastValue.value = hasDateValue(value) ? getStringValue() : ''
   nextTick(() => datePanel.value?.refreshCalendar(currentState.value))
 })
 watch(
@@ -453,7 +433,7 @@ watch(
   value => {
     parseValue(value)
 
-    lastValue.value = (Array.isArray(value) ? value[0] || value[1] : value) ? getStringValue() : ''
+    lastValue.value = hasDateValue(value) ? getStringValue() : ''
   },
   { immediate: true },
 )
@@ -555,16 +535,10 @@ defineExpose({
 })
 
 function createDateState() {
-  // const noFiller = props.noFiller
-  const { currentColumn, enabled, resetColumn, enterColumn } = useColumn([
-    'year',
-    'month',
-    'week',
-    'date',
-    'hour',
-    'minute',
-    'second',
-  ] as DateUnitType[])
+  const units: DateUnitType[] = ['year', 'month', 'week', 'date', 'hour', 'minute', 'second']
+  const { currentColumn, enabled, resetColumn, enterColumn } = useColumn(units, undefined, () => [
+    ...new Set([...dateUnitOrder.value, ...units]),
+  ])
 
   const dateValue = reactive({
     year: 1970,
@@ -595,7 +569,23 @@ function createDateState() {
     dateValue,
     resetColumn,
     enterColumn,
+    get panelValue() {
+      if (props.type !== 'week') return dateValue
+      const date = yearWeekToDate(dateValue.year, dateValue.week, weekStart.value)
+      return {
+        ...dateValue,
+        year: date.getFullYear(),
+        month: date.getMonth() + 1,
+        date: date.getDate(),
+      }
+    },
+    get panelActivated() {
+      if (props.type !== 'week') return activated
+      const selected = activated.year && activated.week
+      return { ...activated, year: selected, month: selected, date: selected }
+    },
     setDate: (date: Date, withTime = true) => {
+      weekPrefix = null
       if (props.type === 'week') date = startOfWeek(date, weekStart.value)
 
       dateValue.year =
@@ -649,6 +639,10 @@ function rawValueToDate(value: Dateable, defaultValue = new Date(props.today)) {
   return date
 }
 
+function hasDateValue(value: Dateable | Dateable[] | null | undefined): boolean {
+  return Array.isArray(value) ? value.some(hasDateValue) : value != null && value !== ''
+}
+
 function parseValue<T extends Dateable | null>(value: T | T[]) {
   if (!Array.isArray(value)) {
     value = [value, value]
@@ -659,7 +653,7 @@ function parseValue<T extends Dateable | null>(value: T | T[]) {
     const state = i === 0 ? startState : endState
 
     state.setDate(date)
-    toggleActivated(!!value[i], i === 0 ? 'start' : 'end')
+    toggleActivated(hasDateValue(value[i]), i === 0 ? 'start' : 'end')
 
     if (!props.range) break
   }
@@ -770,6 +764,7 @@ function isDateDisabled(date: Date) {
     for (let day = 0; day < 7; ++day) {
       const current = new Date(start)
       current.setDate(current.getDate() + day)
+      current.setHours(0, 0, 0, 0)
 
       if (isDayDisabled(current)) return true
     }
@@ -802,12 +797,6 @@ function isDayDisabled(date: Date) {
   return false
 }
 
-function verifyDate() {
-  if (startError.value || (props.range && endError.value)) {
-    parseValue(props.value)
-  }
-}
-
 function setVisible(visible: boolean) {
   if (currentVisible.value === visible) return
 
@@ -818,7 +807,10 @@ function setVisible(visible: boolean) {
 }
 
 function emitChange() {
-  verifyDate()
+  if (hasError.value) {
+    parseValue(lastValue.value.split('|'))
+    return
+  }
 
   if (lastValue.value !== getStringValue()) {
     lastValue.value = getStringValue()
@@ -874,6 +866,7 @@ function emitChange() {
 }
 
 function finishInput(shouldChange = true) {
+  weekPrefix = null
   setVisible(false)
   firstSelected.value = undefined
 
@@ -991,20 +984,29 @@ function handleInput(value: number) {
 
   handleInputNumber(type, value)
 
-  if (type === 'year' ? state.dateValue.year >= 1000 : state.dateValue[type] >= 10) {
+  const complete =
+    type === 'week' ? weekPrefix === null : state.dateValue[type] >= (type === 'year' ? 1000 : 10)
+  if (complete) {
     state.enterColumn('next', false)
   }
 }
 
 function handleInputNumber(type: DateUnitType, number: number) {
   const state = getCurrentState()
-  const prev = state.dateValue[type]
-
-  if (state.activated[type] && prev > 0 && prev < (type === 'year' ? 1000 : 10)) {
-    state.dateValue[type] = prev * 10 + number
-  } else {
-    state.dateValue[type] = number
+  if (type === 'week') {
+    // 保留首位数字，使 02 能输入第二周，同时保持日期模型有效。
+    state.dateValue.week = (weekPrefix ?? 0) * 10 + number
+    weekPrefix = weekPrefix === null ? number : null
     setActivatedTrue(type)
+  } else {
+    const prev = state.dateValue[type]
+
+    if (state.activated[type] && prev > 0 && prev < (type === 'year' ? 1000 : 10)) {
+      state.dateValue[type] = prev * 10 + number
+    } else {
+      state.dateValue[type] = number
+      setActivatedTrue(type)
+    }
   }
 
   type !== 'year' && verifyValue(type)
@@ -1034,6 +1036,7 @@ function setActivatedTrue(type: DateUnitType) {
 }
 
 function handleInputFocus(type: DateUnitType) {
+  weekPrefix = null
   getCurrentState().column = type
 }
 
@@ -1042,6 +1045,7 @@ function isTimeType(type: DateUnitType): type is TimeType {
 }
 
 function handleAdjust(adjustType: 'plus' | 'minus', ctrlKey: boolean) {
+  weekPrefix = null
   const isPlus = adjustType === 'plus'
   const sign = isPlus ? 1 : -1
   const state = getCurrentState()
@@ -1069,6 +1073,7 @@ function handleAdjust(adjustType: 'plus' | 'minus', ctrlKey: boolean) {
     }
 
     verifyValue(type)
+    if (type === 'week' && state.dateValue.week < 10) weekPrefix = state.dateValue.week
     emitEvent(props[isPlus ? 'onPlus' : 'onMinus'], type, state.dateValue[type])
     datePanel.value?.refreshCalendar(currentState.value)
   }
@@ -1106,6 +1111,8 @@ function fallbackFocus() {
 }
 
 function handleEnter() {
+  if (hasError.value) return
+
   fallbackFocus()
   finishInput()
   emitEvent(props.onEnter)
@@ -1255,6 +1262,7 @@ function toggleCurrentState(type: 'start' | 'end') {
 }
 
 function enterColumn(type: 'prev' | 'next') {
+  weekPrefix = null
   if (props.range) {
     if (type === 'prev' && currentState.value === 'start' && !startState.column) {
       toggleCurrentState('end')
@@ -1269,7 +1277,7 @@ function enterColumn(type: 'prev' | 'next') {
       const isStart = currentState.value === 'start'
       const otherState = isStart ? endState : startState
 
-      otherState.resetColumn(type === 'prev' ? 'second' : 'year', type === 'prev')
+      otherState.resetColumn(null, type === 'prev')
       toggleCurrentState(isStart ? 'end' : 'start')
     }
   } else {
@@ -1464,10 +1472,10 @@ function handleClickOutside() {
       <DatePanel
         ref="panel"
         :type="props.type"
-        :start-value="startState.dateValue"
-        :end-value="endState.dateValue"
-        :start-activated="startState.activated"
-        :end-activated="endState.activated"
+        :start-value="startState.panelValue"
+        :end-value="endState.panelValue"
+        :start-activated="startState.panelActivated"
+        :end-activated="endState.panelActivated"
         :value-type="currentState"
         :shortcuts="props.shortcuts"
         :confirm-text="props.confirmText"
@@ -1479,8 +1487,9 @@ function handleClickOutside() {
         :min="min"
         :max="max"
         :disabled-date="isDateDisabled"
-        :disabled-time="isTimeDisabled"
-        :has-error="startError || endError"
+        :disabled-time="startTimeBound.isTimeDisabled"
+        :end-disabled-time="endTimeBound.isTimeDisabled"
+        :has-error="hasError"
         :selecting-type="hoveredLarge ? 'end' : 'start'"
         :locale="mergedLocale"
         :week-start="weekStart"

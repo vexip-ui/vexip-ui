@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
+import { browserTargets } from '../../scripts/build-options'
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'))
 
@@ -14,13 +15,14 @@ const external = (id: string) => externalPkgs.some(p => p === id || id.startsWit
 
 export default defineConfig({
   build: {
+    target: browserTargets,
     sourcemap: true,
     lib: {
       entry: 'src/index.ts',
       formats: ['cjs', 'es'],
       fileName: format => `index.${format === 'es' ? 'mjs' : 'cjs'}`,
     },
-    rollupOptions: {
+    rolldownOptions: {
       external,
     },
   },

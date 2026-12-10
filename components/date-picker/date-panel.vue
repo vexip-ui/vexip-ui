@@ -8,7 +8,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 
 import TimeWheel from './time-wheel.vue'
 import { useIcons, useNameHelper } from '@vexip-ui/config'
-import { callIfFunc, range as rangeNumbers, toDate, yearWeekToDate } from '@vexip-ui/utils'
+import { callIfFunc, range as rangeNumbers, toDate } from '@vexip-ui/utils'
 import { useRtl } from '@vexip-ui/hooks'
 import { datePickerTypes } from './symbol'
 
@@ -98,6 +98,10 @@ const props = defineProps({
     type: Object as PropType<DisabledTime>,
     default: () => ({}),
   },
+  endDisabledTime: {
+    type: Object as PropType<DisabledTime>,
+    default: () => ({}),
+  },
   hasError: {
     type: Boolean,
     default: false,
@@ -177,18 +181,10 @@ const panelStyle = computed(() => {
 const startActivated = computed(() => {
   const activated = props.startActivated
 
-  if (props.type === 'week') {
-    return activated.year && activated.week
-  }
-
   return activated.year && activated.month && activated.date
 })
 const endActivated = computed(() => {
   const activated = props.endActivated
-
-  if (props.type === 'week') {
-    return activated.year && activated.week
-  }
 
   return activated.year && activated.month && activated.date
 })
@@ -241,11 +237,10 @@ function getDateValue(type: 'start' | 'end') {
 
   if (!value) return ''
 
-  if (props.type === 'week') {
-    return yearWeekToDate(value.year, value.week, props.weekStart)
-  }
-
-  return new Date(value.year, value.month - 1, value.date)
+  const date = new Date(0)
+  date.setFullYear(value.year, value.month - 1, value.date)
+  date.setHours(0, 0, 0, 0)
+  return date
 }
 
 function getMonthLabel(index: number) {
@@ -512,15 +507,6 @@ function isMonthInRange(month: number) {
 function refreshCalendar(valueType: 'start' | 'end') {
   const today = toDate(props.today)
 
-  if (props.type === 'week') {
-    const activated = valueType === 'start' ? startActivated.value : endActivated.value
-    const date = activated ? getDateValue(valueType) || today : today
-
-    calendarYear.value = date.getFullYear()
-    calendarMonth.value = date.getMonth() + 1
-    return
-  }
-
   if (valueType === 'start') {
     calendarYear.value = props.startActivated.year ? props.startValue.year : today.getFullYear()
     calendarMonth.value = props.startActivated.month ? props.startValue.month : today.getMonth() + 1
@@ -749,7 +735,7 @@ function handleShortcutsResize(entry: ResizeObserverEntry) {
               :second="endValue.second"
               :candidate="3"
               :steps="steps"
-              :disabled-time="disabledTime"
+              :disabled-time="endDisabledTime"
               :no-transition="staticWheel"
               @change="handleEndTimeChange"
             ></TimeWheel>

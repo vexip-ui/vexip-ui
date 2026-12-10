@@ -185,4 +185,93 @@ describe('DatePicker week', () => {
     expect(bounded.props('disabledDate')(new Date(2026, 0, 4))).toBe(true)
     expect(bounded.props('disabledDate')(new Date(2026, 0, 12))).toBe(true)
   })
+  it('edits a padded week and follows the displayed order across a range', async () => {
+    const end = new Date(2026, 5, 7)
+    const wrapper = mount(DatePicker, {
+      props: {
+        type: 'week',
+        visible: true,
+        range: true,
+        format: 'wy',
+        value: [new Date(2026, 3, 22), end],
+      },
+    })
+    const [startInput, endInput] = wrapper.findAll('.vxp-date-picker__input')
+    const [year, week] = startInput.findAll('[role="spinbutton"]')
+    await week.trigger('click')
+    await startInput.trigger('keydown', { key: 'Tab' })
+    expect(year.classes()).toContain('vxp-date-picker__unit--focused')
+    await startInput.trigger('keydown', { key: 'Tab' })
+    expect(endInput.findAll('[role="spinbutton"]')[1].classes()).toContain(
+      'vxp-date-picker__unit--focused',
+    )
+    await week.trigger('click')
+    for (const key of ['0', '2', 'Enter']) await startInput.trigger('keydown', { key })
+    expect(wrapper.emitted('update:value')).toEqual([[[+new Date(2026, 0, 4), +end]]])
+  })
+
+  it('keeps the month highlight in the calendar year of the selected week', async () => {
+    const wrapper = mount(DatePicker, {
+      props: { type: 'week', visible: true, value: '2026-01-01' },
+    })
+    await wrapper.find('.vxp-date-picker__month').trigger('click')
+    expect(wrapper.findAll('.vxp-date-picker__month-item')[11].classes()).toContain(
+      'vxp-date-picker__month-item--selected',
+    )
+    await wrapper.setProps({ value: '2026-01-04' })
+    expect(wrapper.findAll('[role="spinbutton"]')[1].text()).toBe('02')
+  })
+
+  it('rejects an invalid week on Enter just as the confirm button does', async () => {
+    const wrapper = mount(DatePicker, {
+      props: {
+        type: 'week',
+        visible: true,
+        today: new Date(2026, 0, 7),
+        disabledDate: (date: Date) => date.getDay() === 3,
+      },
+    })
+    await wrapper.trigger('click')
+    await wrapper.findAll('[role="spinbutton"]')[1].trigger('click')
+    const input = wrapper.find('.vxp-date-picker__input')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(wrapper.find('.vxp-date-picker__action').findAll('button')[1].element.disabled).toBe(
+      true,
+    )
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('update:value')).toBeUndefined()
+  })
+
+  it('treats timestamp zero as a week boundary and a selected value', () => {
+    const wrapper = mount(DatePicker, { props: { type: 'week', visible: true, value: 0, max: 0 } })
+    expect(wrapper.findAll('[role="spinbutton"]')).toHaveLength(2)
+    const disabled = wrapper.findComponent(DatePanel).props('disabledDate')
+    expect(disabled(new Date(0))).toBe(false)
+    expect(disabled(new Date(1970, 0, 11))).toBe(true)
+  })
+
+  it('checks local midnight on each day after a midnight clock change', async ({
+    onTestFinished,
+  }) => {
+    vi.stubEnv('TZ', 'America/Santiago')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const monday = new Date(2024, 8, 9)
+    const wrapper = mount(DatePicker, {
+      props: {
+        type: 'week',
+        visible: true,
+        today: monday,
+        noAction: true,
+        disabledDate: (date: Date) => +date === +monday,
+      },
+    })
+    const cell = wrapper
+      .findAllComponents(CalendarCell)
+      .find(cell => +cell.props('date') === +monday)!
+    expect(cell.props('disabled')).toBe(true)
+    await cell.find('[role="button"]').trigger('click')
+    expect(wrapper.emitted('update:value')).toBeUndefined()
+  })
 })
