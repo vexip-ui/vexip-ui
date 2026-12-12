@@ -245,12 +245,7 @@ const MenuItem = defineComponent({
       if (isGroup.value) {
         if (isUsePopper.value && dropTrigger.value !== 'click') return
 
-        menuState?.doForEachItem(item => {
-          if (menuState.accordion) {
-            item.groupExpanded = false
-          }
-        })
-        groupExpanded.value = !groupExpanded.value
+        toggleGroupExpanded(!groupExpanded.value)
       } else {
         if (isUsePopper.value) {
           toggleGroupExpanded(false, true)
@@ -267,11 +262,13 @@ const MenuItem = defineComponent({
     function toggleGroupExpanded(expanded: boolean, upward = false) {
       clearTimeout(timer.hover)
 
-      menuState?.doForEachItem(item => {
-        if (menuState.accordion) {
-          item.groupExpanded = false
-        }
-      })
+      if (expanded && menuState?.accordion) {
+        menuState.doForEachItem(item => {
+          if (item !== itemState && item.parentState === parentItemState) {
+            item.groupExpanded = false
+          }
+        })
+      }
       groupExpanded.value = expanded
 
       if (upward && typeof parentItemState?.toggleGroupExpanded === 'function') {

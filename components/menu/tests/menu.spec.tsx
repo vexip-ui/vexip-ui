@@ -9,6 +9,66 @@ import { mount } from '@vue/test-utils'
 import { Home, User } from 'lucide-vue-next'
 import { Menu } from '..'
 
+import type { RouteRecordRaw } from 'vue-router'
+import type { MenuExposed, MenuOptions } from '..'
+
+const nestedOptions: MenuOptions[] = [
+  {
+    label: 'A',
+    children: [
+      {
+        label: 'A1',
+        children: [
+          {
+            label: 'A1a',
+            children: [
+              { label: 'A1a1', children: [{ label: 'A1a1-child' }] },
+              { label: 'A1a2', children: [{ label: 'A1a2-child' }] },
+            ],
+          },
+          { label: 'A1b', children: [{ label: 'A1b-child' }] },
+        ],
+      },
+      { label: 'A2', children: [{ label: 'A2-child' }] },
+    ],
+  },
+  {
+    label: 'B',
+    children: [
+      { label: 'B1', children: [{ label: 'B1-child', children: [{ label: 'B1-leaf' }] }] },
+    ],
+  },
+]
+
+function createMenuRouter() {
+  function createRoute(option: MenuOptions, root = false): RouteRecordRaw {
+    return {
+      path: root ? `/${option.label}` : option.label,
+      component: {},
+      meta: { label: option.label, name: option.label },
+      children: option.children?.map(child => createRoute(child)),
+    }
+  }
+
+  return createRouter({
+    history: createWebHistory(),
+    routes: nestedOptions.map(option => createRoute(option, true)),
+  })
+}
+
+const menuLevels = [
+  { name: 'first-level', parents: [], siblings: ['A', 'B'] },
+  { name: 'second-level', parents: ['A'], siblings: ['A1', 'A2'] },
+  { name: 'third-level', parents: ['A', 'A1'], siblings: ['A1a', 'A1b'] },
+  { name: 'fourth-level', parents: ['A', 'A1', 'A1a'], siblings: ['A1a1', 'A1a2'] },
+] as const
+
+function findMenuItem(wrapper: ReturnType<typeof mount>, label: string) {
+  return wrapper
+    .findAll('.vxp-menu__item')
+    .find(item => item.find('.vxp-menu__title').text() === label)!
+}
+
 describe('Menu', () => {
   it('render', () => {
     const wrapper = mount(() => (
@@ -170,6 +230,211 @@ describe('Menu', () => {
     await parent2.find('.vxp-menu__label').trigger('click')
     expect(parent1.classes()).not.toContain('vxp-menu__item--group-visible')
     expect(parent2.classes()).toContain('vxp-menu__item--group-visible')
+  })
+
+  it('collapses an expanded group when it is clicked again in accordion mode', async () => {
+    const wrapper = mount(Menu, {
+      props: { accordion: true, router: createMenuRouter() },
+    })
+    const parent = findMenuItem(wrapper, 'A')
+    const label = parent.find('.vxp-menu__label')
+
+    await label.trigger('click')
+    expect(parent.classes()).toContain('vxp-menu__item--group-visible')
+
+    await label.trigger('click')
+    expect(parent.classes()).not.toContain('vxp-menu__item--group-visible')
+  })
+
+  it.each(menuLevels)(
+    'keeps only same-level siblings open for $name in accordion mode',
+    async ({ parents, siblings }) => {
+      const wrapper = mount(Menu, {
+        props: { accordion: true, router: createMenuRouter() },
+      })
+
+      for (const label of parents) {
+        await findMenuItem(wrapper, label).find('.vxp-menu__label').trigger('click')
+      }
+
+      const first = findMenuItem(wrapper, siblings[0])
+      const second = findMenuItem(wrapper, siblings[1])
+
+      await first.find('.vxp-menu__label').trigger('click')
+      await second.find('.vxp-menu__label').trigger('click')
+
+      expect(first.classes()).not.toContain('vxp-menu__item--group-visible')
+      expect(second.classes()).toContain('vxp-menu__item--group-visible')
+
+      for (const label of parents) {
+        expect(findMenuItem(wrapper, label).classes()).toContain('vxp-menu__item--group-visible')
+      }
+    },
+  )
+
+  it.each(menuLevels)(
+    'toggles an expanded group off at $name without collapsing ancestors',
+    async ({ parents, siblings }) => {
+      const wrapper = mount(Menu, {
+        props: { accordion: true, router: createMenuRouter() },
+      })
+
+      for (const label of parents) {
+        await findMenuItem(wrapper, label).find('.vxp-menu__label').trigger('click')
+      }
+
+      const item = findMenuItem(wrapper, siblings[0])
+      await item.find('.vxp-menu__label').trigger('click')
+      expect(item.classes()).toContain('vxp-menu__item--group-visible')
+
+      await item.find('.vxp-menu__label').trigger('click')
+
+      expect(item.classes()).not.toContain('vxp-menu__item--group-visible')
+      for (const label of parents) {
+        expect(findMenuItem(wrapper, label).classes()).toContain('vxp-menu__item--group-visible')
+      }
+    },
+  )
+
+  it.each(menuLevels)(
+    'keeps same-level groups independently open for $name without accordion',
+    async ({ parents, siblings }) => {
+      const wrapper = mount(Menu, {
+        props: { accordion: false, router: createMenuRouter() },
+      })
+
+      for (const label of parents) {
+        await findMenuItem(wrapper, label).find('.vxp-menu__label').trigger('click')
+      }
+
+      const first = findMenuItem(wrapper, siblings[0])
+      const second = findMenuItem(wrapper, siblings[1])
+
+      await first.find('.vxp-menu__label').trigger('click')
+      await second.find('.vxp-menu__label').trigger('click')
+
+      expect(first.classes()).toContain('vxp-menu__item--group-visible')
+      expect(second.classes()).toContain('vxp-menu__item--group-visible')
+
+      for (const label of parents) {
+        expect(findMenuItem(wrapper, label).classes()).toContain('vxp-menu__item--group-visible')
+      }
+    },
+  )
+
+  it.each(menuLevels)(
+    'toggles a group off at $name without accordion',
+    async ({ parents, siblings }) => {
+      const wrapper = mount(Menu, {
+        props: { accordion: false, router: createMenuRouter() },
+      })
+
+      for (const label of parents) {
+        await findMenuItem(wrapper, label).find('.vxp-menu__label').trigger('click')
+      }
+
+      const item = findMenuItem(wrapper, siblings[0])
+      await item.find('.vxp-menu__label').trigger('click')
+      expect(item.classes()).toContain('vxp-menu__item--group-visible')
+
+      await item.find('.vxp-menu__label').trigger('click')
+
+      expect(item.classes()).not.toContain('vxp-menu__item--group-visible')
+      for (const label of parents) {
+        expect(findMenuItem(wrapper, label).classes()).toContain('vxp-menu__item--group-visible')
+      }
+    },
+  )
+
+  it.each([true, false])(
+    'preserves the expected expanded branch when opening another root with accordion=%s',
+    async accordion => {
+      const wrapper = mount(Menu, {
+        props: { accordion, router: createMenuRouter() },
+      })
+
+      for (const label of ['A', 'A1', 'A1a', 'A1a1']) {
+        await findMenuItem(wrapper, label).find('.vxp-menu__label').trigger('click')
+      }
+
+      await findMenuItem(wrapper, 'B').find('.vxp-menu__label').trigger('click')
+
+      expect(findMenuItem(wrapper, 'B').classes()).toContain('vxp-menu__item--group-visible')
+      expect(findMenuItem(wrapper, 'A').classes().includes('vxp-menu__item--group-visible')).toBe(
+        !accordion,
+      )
+      for (const label of ['A1', 'A1a', 'A1a1']) {
+        expect(findMenuItem(wrapper, label).classes()).toContain('vxp-menu__item--group-visible')
+      }
+    },
+  )
+
+  it('expands a nested group and its ancestors by label in accordion mode', async () => {
+    const wrapper = mount(Menu, {
+      props: { accordion: true, router: createMenuRouter() },
+    })
+
+    await findMenuItem(wrapper, 'B').find('.vxp-menu__label').trigger('click')
+    const menu = wrapper.vm as MenuExposed
+    menu.expandItemByLabel('A1a1')
+    await nextTick()
+
+    for (const label of ['A', 'A1', 'A1a', 'A1a1']) {
+      expect(findMenuItem(wrapper, label).classes()).toContain('vxp-menu__item--group-visible')
+    }
+    expect(findMenuItem(wrapper, 'B').classes()).not.toContain('vxp-menu__item--group-visible')
+  })
+
+  it('restores a later sibling branch after reducing and expanding an accordion menu', async () => {
+    const wrapper = mount(Menu, {
+      props: { accordion: true, options: nestedOptions },
+    })
+
+    await findMenuItem(wrapper, 'B').find('.vxp-menu__label').trigger('click')
+    await wrapper.setProps({ reduced: true })
+    await wrapper.setProps({ reduced: false })
+    await wrapper.trigger('transitionend')
+    for (let i = 0; i < 4; ++i) {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+
+    expect(findMenuItem(wrapper, 'B').classes()).toContain('vxp-menu__item--group-visible')
+    wrapper.unmount()
+  })
+
+  it('toggles nested groups by Enter and Space keys in accordion mode', async () => {
+    const wrapper = mount(Menu, {
+      props: { accordion: true, router: createMenuRouter() },
+    })
+    const label = findMenuItem(wrapper, 'A').find('.vxp-menu__label')
+
+    await label.trigger('keydown', { code: 'Enter' })
+    expect(findMenuItem(wrapper, 'A').classes()).toContain('vxp-menu__item--group-visible')
+
+    await label.trigger('keydown', { code: 'Space' })
+    expect(findMenuItem(wrapper, 'A').classes()).not.toContain('vxp-menu__item--group-visible')
+  })
+
+  it('does not expand a disabled group or collapse its enabled sibling', async () => {
+    const wrapper = mount(() => (
+      <Menu accordion>
+        <MenuItem label={'disabled'} disabled>
+          {{ group: () => <MenuItem label={'disabled child'}></MenuItem> }}
+        </MenuItem>
+        <MenuItem label={'enabled'}>
+          {{ group: () => <MenuItem label={'enabled child'}></MenuItem> }}
+        </MenuItem>
+      </Menu>
+    ))
+
+    const disabled = findMenuItem(wrapper, 'disabled')
+    const enabled = findMenuItem(wrapper, 'enabled')
+
+    await enabled.find('.vxp-menu__label').trigger('click')
+    await disabled.find('.vxp-menu__label').trigger('click')
+
+    expect(disabled.classes()).not.toContain('vxp-menu__item--group-visible')
+    expect(enabled.classes()).toContain('vxp-menu__item--group-visible')
   })
 
   it('group', () => {
