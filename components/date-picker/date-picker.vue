@@ -569,7 +569,7 @@ function createDateState() {
     dateValue,
     resetColumn,
     enterColumn,
-    get panelValue() {
+    panelValue: computed(() => {
       if (props.type !== 'week') return dateValue
       const date = yearWeekToDate(dateValue.year, dateValue.week, weekStart.value)
       return {
@@ -578,12 +578,12 @@ function createDateState() {
         month: date.getMonth() + 1,
         date: date.getDate(),
       }
-    },
-    get panelActivated() {
+    }),
+    panelActivated: computed(() => {
       if (props.type !== 'week') return activated
       const selected = activated.year && activated.week
       return { ...activated, year: selected, month: selected, date: selected }
-    },
+    }),
     setDate: (date: Date, withTime = true) => {
       weekPrefix = null
       if (props.type === 'week') date = startOfWeek(date, weekStart.value)
@@ -684,7 +684,9 @@ function parseDateUnitOrder() {
           break
         case 'W':
         case 'w':
-          orderSet.add('week')
+          if (props.type === 'week') {
+            orderSet.add('week')
+          }
           break
       }
     }
@@ -958,15 +960,17 @@ function showPanel(event: Event) {
   setVisible(true)
 
   if (wrapper.value && target) {
-    const units = Array.from(wrapper.value.querySelectorAll(`.${nh.be('unit')}`))
-    const index = units.findIndex(unit => unit === target || unit.contains(target))
+    const unitSelector = `.${nh.be('unit')}, .${nh.be('label')}`
+    const hitUnit = !!(target as Element).closest?.(unitSelector)
 
-    if (!~index) {
+    if (!hitUnit) {
       startState.column = null
       endState.column = null
     }
 
-    if (props.range && index >= units.length / 2) {
+    const endInputEl = props.range ? wrapper.value.querySelectorAll(`.${nh.be('input')}`)[1] : null
+
+    if (hitUnit && endInputEl?.contains(target)) {
       toggleCurrentState('end')
     } else {
       toggleCurrentState('start')
@@ -1067,7 +1071,10 @@ function handleAdjust(adjustType: 'plus' | 'minus', ctrlKey: boolean) {
         state.dateValue[type] += sign
       }
 
-      if (props.type === 'week' && (type === 'year' || ctrlKey)) verifyValue('week')
+      if (props.type === 'week' && (type === 'year' || ctrlKey)) {
+        verifyValue('year')
+        verifyValue('week')
+      }
       computeDate()
       updateDateActivated(type)
     }
@@ -1484,8 +1491,8 @@ function handleClickOutside() {
         :no-action="props.noAction"
         :steps="props.steps"
         :range="props.range"
-        :min="min"
-        :max="max"
+        :min="Number.isFinite(min) ? min : undefined"
+        :max="Number.isFinite(max) ? max : undefined"
         :disabled-date="isDateDisabled"
         :disabled-time="startTimeBound.isTimeDisabled"
         :end-disabled-time="endTimeBound.isTimeDisabled"

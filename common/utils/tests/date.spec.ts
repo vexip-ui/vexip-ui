@@ -107,7 +107,11 @@ describe('week dates', () => {
     expect(getWeeksInYear(2012, 5)).toBe(52)
   })
 
-  it('counts calendar weeks across daylight saving transitions', () => {
+  it('counts calendar weeks across daylight saving transitions', ({ onTestFinished }) => {
+    vi.stubEnv('TZ', 'America/New_York')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     expect(getWeekOfYear(new Date(2024, 2, 17))).toBe(12)
     expect(yearWeekToDate(2024, 12)).toEqual(new Date(2024, 2, 17))
     expect(getWeekOfYear(new Date(2024, 10, 10))).toBe(46)

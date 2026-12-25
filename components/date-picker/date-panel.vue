@@ -387,9 +387,18 @@ function isDisabledMonth(month: number, year = calendarYear.value) {
   const current = new Date(year, month - 1)
   const end = new Date(year, month, 0)
   const dayCount = end.getDate()
+  const step = props.type === 'week' ? 7 : 1
 
-  for (let i = 1; i <= dayCount; ++i) {
+  for (let i = 1; i <= dayCount; i += step) {
     current.setDate(i)
+
+    if (!props.disabledDate(current)) {
+      return false
+    }
+  }
+
+  if (step > 1 && (dayCount - 1) % step !== 0) {
+    current.setDate(dayCount)
 
     if (!props.disabledDate(current)) {
       return false

@@ -89,7 +89,7 @@ const props = defineProps({
   },
   dateUnitOrder: {
     type: Array as PropType<DateUnitType[]>,
-    default: () => ['year', 'month', 'week', 'date'],
+    default: () => ['year', 'month', 'date'],
   },
 })
 
@@ -148,6 +148,9 @@ const formattedSecond = computed(() => {
 })
 const maxDateCount = computed(() => {
   return getLastDayOfMonth(props.dateValue.year, props.dateValue.month)
+})
+const maxWeekCount = computed(() => {
+  return getWeeksInYear(props.dateValue.year, props.weekStart) || 53
 })
 const dateUnitOrder = computed(() => {
   const [one, two, three] = props.dateUnitOrder
@@ -335,7 +338,7 @@ function handleBlur() {
           :aria-valuenow="dateValue.week"
           :aria-valuetext="formattedWeek"
           :aria-valuemin="1"
-          :aria-valuemax="getWeeksInYear(dateValue.year, weekStart)"
+          :aria-valuemax="maxWeekCount"
           :aria-labelledby="labeledBy"
           :style="{ order: dateUnitOrder['week'] }"
           @click="handleInputFocus('week')"

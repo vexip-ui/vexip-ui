@@ -4,6 +4,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 
 import { getWeeksInYear, startOfWeek, yearWeekToDate } from '@vexip-ui/utils'
 import { DatePicker } from '..'
+import DateControl from '../date-control.vue'
 import DatePanel from '../date-panel.vue'
 import CalendarCell from '../../calendar/calendar-cell.vue'
 
@@ -86,6 +87,56 @@ describe('DatePicker week', () => {
     expect(wrapper.emitted('update:value')).toBeUndefined()
   })
 
+  it.each([false, true])('edits the week after clicking its label (range=%s)', async range => {
+    const start = yearWeekToDate(2026, 2)
+    const wrapper = mount(DatePicker, {
+      props: { type: 'week', range, value: range ? [start, yearWeekToDate(2026, 4)] : start },
+    })
+    const input = wrapper.findAll('.vxp-date-picker__input')[range ? 1 : 0]
+    await input.find('.vxp-date-picker__label').trigger('click')
+    expect(wrapper.vm.currentState).toBe(range ? 'end' : 'start')
+    expect(input.findAll('[role="spinbutton"]')[1].classes()).toContain(
+      'vxp-date-picker__unit--focused',
+    )
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(wrapper.vm.startState.dateValue.week).toBe(range ? 2 : 3)
+    if (range) expect(wrapper.vm.endState.dateValue.week).toBe(5)
+  })
+
+  it.each(['w yMd', 'yyyy/W/MM/dd'])('ignores week tokens in the date format %s', format => {
+    const wrapper = mount(DatePicker, {
+      props: { type: 'date', format, value: new Date(2026, 0, 1) },
+    })
+    const units = wrapper.findAll<HTMLElement>('[role="spinbutton"]')
+    expect(units.map(unit => unit.element.style.order)).toEqual(['-4', '-2', '0'])
+  })
+
+  it('defaults to date unit order', () => {
+    const enabled = {
+      year: true,
+      month: true,
+      date: true,
+      week: false,
+      hour: false,
+      minute: false,
+      second: false,
+    }
+    const wrapper = mount(DateControl, { props: { enabled, focused: true } })
+    expect(wrapper.findAll<HTMLElement>('[role="spinbutton"]')[2].element.style.order).toBe('0')
+  })
+
+  it('keeps week panel values stable on hover', async () => {
+    const wrapper = mount(DatePicker, {
+      props: { type: 'week', clearable: true, value: new Date(2026, 0, 1) },
+    })
+    await nextTick()
+    const { panelValue, panelActivated } = wrapper.vm.startState
+    await wrapper.find('.vxp-date-picker__selector').trigger('mouseenter')
+    expect(wrapper.vm.isHover).toBe(true)
+    expect(wrapper.vm.startState.panelValue).toBe(panelValue)
+    expect(wrapper.vm.startState.panelActivated).toBe(panelActivated)
+  })
+
   it('handles rapid keys synchronously and rolls weeks across years', async () => {
     const wrapper = mount(DatePicker, {
       props: {
@@ -127,6 +178,19 @@ describe('DatePicker week', () => {
     expect(wrapper.find('.vxp-date-picker__label').exists()).toBe(false)
   })
 
+  it.each([
+    { year: 1970, week: 53, ctrlKey: false, key: 'ArrowUp' },
+    { year: 1970, week: 1, ctrlKey: true, key: 'ArrowUp' },
+    { year: 9999, week: 52, ctrlKey: true, key: 'ArrowDown' },
+  ])('clamps the year before validating $year-W$week', async ({ year, week, ctrlKey, key }) => {
+    const wrapper = mount(DatePicker, {
+      props: { type: 'week', weekStart: 5, value: yearWeekToDate(year, week, 5) },
+    })
+    await wrapper.findAll('[role="spinbutton"]')[ctrlKey ? 1 : 0].trigger('click')
+    await wrapper.find('.vxp-date-picker__input').trigger('keydown', { key, ctrlKey })
+    expect(wrapper.vm.startState.dateValue).toMatchObject({ year, week })
+  })
+
   it('clamps week 53 when changing to a 52-week year', async () => {
     const wrapper = mount(DatePicker, {
       props: { type: 'week', visible: true, value: yearWeekToDate(2028, 53) },
@@ -163,6 +227,8 @@ describe('DatePicker week', () => {
       props: { type: 'week', visible: true, weekStart: 1, disabledDate },
     })
     const panel = wrapper.findComponent(DatePanel)
+    expect(panel.props('min')).toBeNull()
+    expect(panel.props('max')).toBeNull()
     for (let day = 5; day <= 11; ++day) {
       expect(panel.props('disabledDate')(new Date(2026, 0, day))).toBe(true)
     }
@@ -185,6 +251,49 @@ describe('DatePicker week', () => {
     expect(bounded.props('disabledDate')(new Date(2026, 0, 4))).toBe(true)
     expect(bounded.props('disabledDate')(new Date(2026, 0, 12))).toBe(true)
   })
+
+  it('checks the last partial week without scanning each day of a disabled month', async () => {
+    // 仅开放 3 月 30 日至 4 月 5 日这一周，其他周均禁用周日。
+    const enabledSunday = new Date(2026, 3, 5)
+    const disabledDate = vi.fn((date: Date) => date.getDay() === 0 && +date !== +enabledSunday)
+    const wrapper = mount(DatePicker, {
+      props: {
+        type: 'week',
+        visible: true,
+        weekStart: 1,
+        today: new Date(2026, 2, 1),
+        disabledDate,
+      },
+    })
+    await wrapper.find('.vxp-date-picker__month').trigger('click')
+    const months = wrapper.findAll('.vxp-date-picker__month-item')
+    expect(months[2].classes()).not.toContain('vxp-date-picker__month-item--disabled')
+    expect(months[4].classes()).toContain('vxp-date-picker__month-item--disabled')
+    disabledDate.mockClear()
+    await months[4].trigger('click')
+    expect(disabledDate.mock.calls.length).toBeLessThanOrEqual(6 * 7)
+  })
+
+  it.each([false, true])('reports panelDate inRange on selected weeks (range=%s)', range => {
+    const start = new Date(2026, 2, 2)
+    const wrapper = mount(DatePicker, {
+      props: {
+        type: 'week',
+        visible: true,
+        weekStart: 1,
+        range,
+        today: start,
+        value: range ? [start, new Date(2026, 2, 16)] : start,
+      },
+      slots: {
+        panelDate: ({ selected, inRange }) => selected && <span data-range={String(inRange)} />,
+      },
+    })
+    const selected = wrapper.findAll('[data-range]')
+    expect(selected).toHaveLength(range ? 14 : 7)
+    expect(selected.every(cell => cell.attributes('data-range') === String(range))).toBe(true)
+  })
+
   it('edits a padded week and follows the displayed order across a range', async () => {
     const end = new Date(2026, 5, 7)
     const wrapper = mount(DatePicker, {
