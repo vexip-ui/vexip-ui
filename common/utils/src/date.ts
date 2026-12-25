@@ -920,3 +920,58 @@ export function differenceFullYears(left: Dateable, right: Dateable) {
 
   return sign * (difference - (isLastNotFull ? 1 : 0))
 }
+
+/**
+ * 获取指定周年和周数的第一天日期，包含 1 月 1 日的周为第一周
+ *
+ * @param year 年份
+ * @param week 周数（1 表示第一周）
+ * @param startOn 设定周的第一天，默认为周日（0 表示周日）
+ *
+ * @returns 对应日期
+ */
+export function yearWeekToDate(year: number, week: number, startOn = 0): Date {
+  const date = new Date(0)
+  date.setFullYear(year, 0, 1)
+  const offset = (date.getDay() - (startOn % WEEK_ON_DAYS) + WEEK_ON_DAYS) % WEEK_ON_DAYS
+
+  // 从元旦直接定位目标周，避免首周缺失的本地日期导致后续每周都偏移一天。
+  date.setDate(1 - offset + (week - 1) * WEEK_ON_DAYS)
+  date.setHours(0, 0, 0, 0)
+
+  return date
+}
+
+/**
+ * 获取指定日期所属的周年，跨年周归入新年
+ */
+export function getWeekYear(date: Dateable, startOn = 0): number {
+  date = toDate(date)
+  const year = date.getFullYear()
+
+  return +date >= +yearWeekToDate(year + 1, 1, startOn) ? year + 1 : year
+}
+
+/**
+ * 获取指定周年的周数（52 或 53）
+ */
+export function getWeeksInYear(year: number, startOn = 0): number {
+  const first = yearWeekToDate(year, 1, startOn)
+  const next = yearWeekToDate(year + 1, 1, startOn)
+  return Math.round(differenceDays(first, next) / WEEK_ON_DAYS)
+}
+
+/**
+ * 获取指定日期在所属周年的第几周，包含 1 月 1 日的周为第一周
+ *
+ * @param date 日期
+ * @param startOn 设定周的第一天，默认为周日（0 表示周日）
+ *
+ * @returns 第几周（从 1 开始）
+ */
+export function getWeekOfYear(date: Dateable, startOn = 0): number {
+  date = startOfDay(date)
+  const firstWeekStart = yearWeekToDate(getWeekYear(date, startOn), 1, startOn)
+  // 若时区跳过了某个周起始日，实际日历间距会相差一天。
+  return Math.round(differenceWeeks(firstWeekStart, date, startOn)) + 1
+}

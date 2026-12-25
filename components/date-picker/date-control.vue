@@ -2,30 +2,30 @@
 import { computed, ref } from 'vue'
 
 import { useNameHelper } from '@vexip-ui/config'
-import { doubleDigits, getLastDayOfMonth } from '@vexip-ui/utils'
+import { doubleDigits, getLastDayOfMonth, getWeeksInYear } from '@vexip-ui/utils'
 import { handleKeyEnter } from './helper'
 
 import type { PropType } from 'vue'
 import type { LocaleConfig } from '@vexip-ui/config'
-import type { DateTimeType, DateType } from './symbol'
+import type { DateUnitType } from './symbol'
 
 defineOptions({ name: 'DateControl' })
 
 const props = defineProps({
   unitType: {
-    type: String as PropType<DateTimeType | ''>,
+    type: String as PropType<DateUnitType | ''>,
     default: '',
   },
   enabled: {
-    type: Object as PropType<Record<DateTimeType, boolean>>,
+    type: Object as PropType<Record<DateUnitType, boolean>>,
     default: () => ({}),
   },
   activated: {
-    type: Object as PropType<Record<DateTimeType, boolean>>,
+    type: Object as PropType<Record<DateUnitType, boolean>>,
     default: () => ({}),
   },
   dateValue: {
-    type: Object as PropType<Record<DateTimeType, number>>,
+    type: Object as PropType<Record<DateUnitType, number>>,
     default: () => ({}),
   },
   dateSeparator: {
@@ -35,6 +35,10 @@ const props = defineProps({
   timeSeparator: {
     type: String,
     default: ':',
+  },
+  weekStart: {
+    type: Number,
+    default: 0,
   },
   visible: {
     type: Boolean,
@@ -60,7 +64,7 @@ const props = defineProps({
     default: () => [5, 5, 5],
   },
   labels: {
-    type: Object as PropType<Partial<Record<DateTimeType, string>>>,
+    type: Object as PropType<Partial<Record<DateUnitType, string>>>,
     default: () => ({}),
   },
   hasError: {
@@ -84,7 +88,7 @@ const props = defineProps({
     default: () => ({}),
   },
   dateUnitOrder: {
-    type: Array as PropType<DateType[]>,
+    type: Array as PropType<DateUnitType[]>,
     default: () => ['year', 'month', 'date'],
   },
 })
@@ -107,7 +111,7 @@ const wrapper = ref<HTMLElement>()
 
 const label = computed(() => props.locale.ariaLabel ?? {})
 const isActivated = computed(() => {
-  return (Object.keys(props.enabled) as DateTimeType[]).every(type => {
+  return (Object.keys(props.enabled) as DateUnitType[]).every(type => {
     return !props.enabled[type] || props.activated[type]
   })
 })
@@ -127,6 +131,9 @@ const formattedYear = computed(() => {
 const formattedMonth = computed(() => {
   return formatValue('month')
 })
+const formattedWeek = computed(() => {
+  return formatValue('week')
+})
 const formattedDate = computed(() => {
   return formatValue('date')
 })
@@ -141,6 +148,9 @@ const formattedSecond = computed(() => {
 })
 const maxDateCount = computed(() => {
   return getLastDayOfMonth(props.dateValue.year, props.dateValue.month)
+})
+const maxWeekCount = computed(() => {
+  return getWeeksInYear(props.dateValue.year, props.weekStart) || 53
 })
 const dateUnitOrder = computed(() => {
   const [one, two, three] = props.dateUnitOrder
@@ -163,7 +173,7 @@ defineExpose({
   },
 })
 
-function formatValue(type: DateTimeType) {
+function formatValue(type: DateUnitType) {
   const isYear = type === 'year'
   const filler = props.filler
 
@@ -174,11 +184,11 @@ function formatValue(type: DateTimeType) {
     : `${isYear ? `${filler}${filler}` : ''}${filler}${filler}`
 }
 
-function getUnitFocusClass(type: DateTimeType) {
+function getUnitFocusClass(type: DateUnitType) {
   return props.visible && props.unitType === type ? nh.bem('unit', 'focused') : null
 }
 
-function handleInputFocus(type: DateTimeType) {
+function handleInputFocus(type: DateUnitType) {
   if (props.readonly) return
 
   emit('unit-focus', type)
@@ -260,7 +270,7 @@ function handleBlur() {
         :class="[nh.be('unit'), getUnitFocusClass('year')]"
         role="spinbutton"
         :aria-label="label.year"
-        :aria-valuenow="props.dateValue.year"
+        :aria-valuenow="dateValue.year"
         :aria-valuetext="formattedYear"
         :aria-valuemin="1"
         :aria-valuemax="9999"
@@ -292,7 +302,7 @@ function handleBlur() {
           :class="[nh.be('unit'), getUnitFocusClass('month')]"
           role="spinbutton"
           :aria-label="label.month"
-          :aria-valuenow="props.dateValue.month"
+          :aria-valuenow="dateValue.month"
           :aria-valuetext="formattedMonth"
           :aria-valuemin="1"
           :aria-valuemax="12"
@@ -312,6 +322,39 @@ function handleBlur() {
           {{ labels.month }}
         </div>
       </template>
+      <template v-if="enabled.week">
+        <div
+          v-if="enabled.year"
+          :class="nh.be('separator')"
+          aria-hidden
+          style="order: -3"
+        >
+          {{ dateSeparator }}
+        </div>
+        <div
+          :class="[nh.be('unit'), getUnitFocusClass('week')]"
+          role="spinbutton"
+          :aria-label="label.week"
+          :aria-valuenow="dateValue.week"
+          :aria-valuetext="formattedWeek"
+          :aria-valuemin="1"
+          :aria-valuemax="maxWeekCount"
+          :aria-labelledby="labeledBy"
+          :style="{ order: dateUnitOrder['week'] }"
+          @click="handleInputFocus('week')"
+        >
+          {{ formattedWeek }}
+        </div>
+        <div
+          v-if="labels.week ?? (activated.week && label.week)"
+          :class="nh.be('label')"
+          aria-hidden
+          :style="{ order: dateUnitOrder['week'] }"
+          @click="handleInputFocus('week')"
+        >
+          {{ labels.week ?? label.week }}
+        </div>
+      </template>
       <template v-if="enabled.date">
         <div
           v-if="enabled.month || enabled.year"
@@ -325,7 +368,7 @@ function handleBlur() {
           :class="[nh.be('unit'), getUnitFocusClass('date')]"
           role="spinbutton"
           :aria-label="label.date"
-          :aria-valuenow="props.dateValue.date"
+          :aria-valuenow="dateValue.date"
           :aria-valuetext="formattedDate"
           :aria-valuemin="1"
           :aria-valuemax="maxDateCount || 31"
@@ -353,7 +396,7 @@ function handleBlur() {
           :class="[nh.be('unit'), getUnitFocusClass('hour')]"
           role="spinbutton"
           :aria-label="label.hour"
-          :aria-valuenow="props.dateValue.hour"
+          :aria-valuenow="dateValue.hour"
           :aria-valuetext="formattedHour"
           :aria-valuemin="0"
           :aria-valuemax="23"
@@ -378,7 +421,7 @@ function handleBlur() {
             :class="[nh.be('unit'), getUnitFocusClass('minute')]"
             role="spinbutton"
             :aria-label="label.minute"
-            :aria-valuenow="props.dateValue.minute"
+            :aria-valuenow="dateValue.minute"
             :aria-valuetext="formattedMinute"
             :aria-valuemin="0"
             :aria-valuemax="59"
@@ -404,7 +447,7 @@ function handleBlur() {
             :class="[nh.be('unit'), getUnitFocusClass('second')]"
             role="spinbutton"
             :aria-label="label.second"
-            :aria-valuenow="props.dateValue.second"
+            :aria-valuenow="dateValue.second"
             :aria-valuetext="formattedSecond"
             :aria-valuemin="0"
             :aria-valuemax="59"

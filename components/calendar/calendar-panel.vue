@@ -76,15 +76,9 @@ const hoveredDate = ref<Date | null>(null)
 const { wrapper: body, isHover } = useHover()
 const locale = useLocale('calendar', toRef(props, 'locale'))
 
-const min = computed(() => (props.min ? +startOfDay(props.min) : -Infinity))
-const max = computed(() => (props.max ? +endOfDay(props.max) : Infinity))
-const reversed = computed(() => {
-  if (Number.isNaN(min.value) || Number.isNaN(max.value)) {
-    return false
-  }
-
-  return min.value > max.value
-})
+const min = computed(() => parseBound(props.min, startOfDay, -Infinity))
+const max = computed(() => parseBound(props.max, endOfDay, Infinity))
+const reversed = computed(() => min.value > max.value)
 
 const updateDateRange = debounceMinor(setDateRange)
 
@@ -144,8 +138,18 @@ function parseValue(value: Dateable | Dateable[]) {
   }
 }
 
+function parseBound(value: Dateable | null, normalize: (date: Dateable) => Date, fallback: number) {
+  if (value == null) {
+    return fallback
+  }
+
+  const time = +normalize(value)
+
+  return Number.isNaN(time) ? fallback : time
+}
+
 function isSameRow(current: Date, target: Date) {
-  return props.selectRow && differenceWeeks(current, target) === 0
+  return props.selectRow && differenceWeeks(current, target, props.weekStart) === 0
 }
 
 function isSelected(date: Date) {
@@ -229,44 +233,23 @@ function handleHover(date: Date) {
   hoveredDate.value = isDisabled(date) ? null : date
 }
 
+function getRangeTime(date: Date) {
+  return props.selectRow ? startOfWeek(date, props.weekStart).getTime() : date.getTime()
+}
+
 function isInRange(date: Date) {
-  if (!hoveredDate.value && !startValue.value && !endValue.value) {
+  const start = startValue.value ?? endValue.value
+  const end = startValue.value && endValue.value ? endValue.value : hoveredDate.value
+
+  if (!start || !end) {
     return false
   }
 
-  let min: number
-  let max: number
+  const startTime = getRangeTime(start)
+  const endTime = getRangeTime(end)
+  const time = getRangeTime(date)
 
-  if (startValue.value && endValue.value) {
-    const startTime = startValue.value.getTime()
-    const endTime = endValue.value.getTime()
-
-    min = Math.min(startTime, endTime)
-    max = Math.max(startTime, endTime)
-  } else if (hoveredDate.value) {
-    if (!startValue.value && !endValue.value) return false
-
-    const hoveredTime = hoveredDate.value.getTime()
-
-    if (!startValue.value || !endValue.value) {
-      const selectedTime = (startValue.value ?? endValue.value)!.getTime()
-
-      min = Math.min(hoveredTime, selectedTime)
-      max = Math.max(hoveredTime, selectedTime)
-    } else {
-      const startTime = startValue.value.getTime()
-      const endTime = endValue.value.getTime()
-      const minTime = Math.min(startTime, endTime)
-      const maxTime = Math.max(startTime, endTime)
-
-      min = Math.min(hoveredTime, minTime)
-      max = Math.max(hoveredTime, maxTime)
-    }
-  } else {
-    return false
-  }
-
-  return date.getTime() >= min && date.getTime() <= max
+  return time >= Math.min(startTime, endTime) && time <= Math.max(startTime, endTime)
 }
 </script>
 
@@ -276,7 +259,7 @@ function isInRange(date: Date) {
       nh.be('panel'),
       nh.bs('vars'),
       props.selectRow && nh.bem('panel', 'select-row'),
-      props.inherit && nh.bem('panel', 'inherit')
+      props.inherit && nh.bem('panel', 'inherit'),
     ]"
     role="grid"
   >
@@ -296,7 +279,7 @@ function isInRange(date: Date) {
             :data="{
               label: getWeekLabel((week - 1 + props.weekStart) % 7),
               index: week - 1,
-              week: (week - 1 + props.weekStart) % 7
+              week: (week - 1 + props.weekStart) % 7,
             }"
           >
             <div :class="nh.be('index')">
@@ -319,7 +302,7 @@ function isInRange(date: Date) {
           :is-next="isNextMonth(dateRange[(row - 1) * 7 + cell - 1])"
           :is-today="isToday(dateRange[(row - 1) * 7 + cell - 1])"
           :disabled="isDisabled(dateRange[(row - 1) * 7 + cell - 1])"
-          :in-range="props.range && isInRange(dateRange[(row - 1) * 7 + cell - 1])"
+          :in-range="!!(props.range && isInRange(dateRange[(row - 1) * 7 + cell - 1]))"
           @hover="handleHover"
           @select="handleSelect"
         >
@@ -334,7 +317,7 @@ function isInRange(date: Date) {
               isNext,
               isToday: matchedToday,
               disabled,
-              inRange
+              inRange,
             }"
           >
             <slot
@@ -360,7 +343,7 @@ function isInRange(date: Date) {
                   isNext,
                   isToday: matchedToday,
                   disabled,
-                  inRange
+                  inRange,
                 }"
               ></Renderer>
             </slot>

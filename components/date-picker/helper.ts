@@ -89,11 +89,10 @@ export function handleKeyEnter(event: KeyboardEvent) {
 export function useColumn<T extends string>(
   colTypes: T[],
   currentColumn = ref(colTypes[0]) as Ref<T | null>,
+  getColumnOrder: () => T[] = () => colTypes,
 ) {
-  const columnTypes = Array.from(colTypes)
-  const columnCount = columnTypes.length
   const enabled = reactive(
-    columnTypes.reduce((prev, current) => {
+    colTypes.reduce((prev, current) => {
       prev[current] = false
       return prev
     }, {} as any),
@@ -108,17 +107,21 @@ export function useColumn<T extends string>(
       currentColumn.value = null
     }
 
+    const columnTypes = getColumnOrder()
     const types = reverse ? Array.from(columnTypes).reverse() : columnTypes
     const index = types.findIndex(column => column === type)
 
     if (~index) {
-      findEnabledColumn(types.slice(index, columnCount).concat(types.slice(0, index)))
+      findEnabledColumn(types.slice(index).concat(types.slice(0, index)))
     } else {
       findEnabledColumn(types)
     }
   }
 
   function enterColumn(type: 'prev' | 'next', canLoop = true) {
+    const columnTypes = getColumnOrder()
+    const columnCount = columnTypes.length
+
     if (!currentColumn.value) {
       currentColumn.value = (type === 'next' ? getLast(columnTypes) : columnTypes[0]) ?? null
     }
@@ -177,8 +180,8 @@ export function useTimeBound(originMin: Ref<string>, originMax: Ref<string>) {
   }
 
   function isHourDisabled(hour: number) {
-    const min = minUnits.value[0] || defaultMin[0]
-    const max = maxUnits.value[0] || defaultMax[0]
+    const min = minUnits.value[0] ?? defaultMin[0]
+    const max = maxUnits.value[0] ?? defaultMax[0]
 
     return reversed.value ? hour > max && hour < min : hour < min || hour > max
   }
@@ -187,8 +190,8 @@ export function useTimeBound(originMin: Ref<string>, originMax: Ref<string>) {
     if (isHourDisabled(hour)) return DisabledType.UPSTREAM
 
     if (minUnits.value[0] === maxUnits.value[0] && hour === minUnits.value[0]) {
-      const min = minUnits.value[1] || defaultMin[1]
-      const max = maxUnits.value[1] || defaultMax[1]
+      const min = minUnits.value[1] ?? defaultMin[1]
+      const max = maxUnits.value[1] ?? defaultMax[1]
 
       if (reversed.value ? minute > max && minute < min : minute < min || minute > max) {
         return DisabledType.TRUE
@@ -196,13 +199,13 @@ export function useTimeBound(originMin: Ref<string>, originMax: Ref<string>) {
     }
 
     if (hour === minUnits.value[0]) {
-      const min = minUnits.value[1] || defaultMin[1]
+      const min = minUnits.value[1] ?? defaultMin[1]
 
       if (minute < min) return DisabledType.AT_MIN_TRUE
     }
 
     if (hour === maxUnits.value[0]) {
-      const max = maxUnits.value[1] || defaultMax[1]
+      const max = maxUnits.value[1] ?? defaultMax[1]
 
       if (minute > max) return DisabledType.AT_MAX_TRUE
     }
@@ -219,8 +222,8 @@ export function useTimeBound(originMin: Ref<string>, originMax: Ref<string>) {
       minUnits.value[1] === maxUnits.value[1] &&
       minute === minUnits.value[1]
     ) {
-      const min = minUnits.value[2] || defaultMin[2]
-      const max = maxUnits.value[2] || defaultMax[2]
+      const min = minUnits.value[2] ?? defaultMin[2]
+      const max = maxUnits.value[2] ?? defaultMax[2]
 
       if (reversed.value ? second > max && second < min : second < min || second > max) {
         return DisabledType.TRUE
@@ -228,13 +231,13 @@ export function useTimeBound(originMin: Ref<string>, originMax: Ref<string>) {
     }
 
     if (hour === minUnits.value[0] && minute === minUnits.value[1]) {
-      const min = minUnits.value[2] || defaultMin[2]
+      const min = minUnits.value[2] ?? defaultMin[2]
 
       if (second < min) return DisabledType.AT_MIN_TRUE
     }
 
     if (hour === maxUnits.value[0] && minute === maxUnits.value[1]) {
-      const max = maxUnits.value[2] || defaultMax[2]
+      const max = maxUnits.value[2] ?? defaultMax[2]
 
       if (second > max) return DisabledType.AT_MAX_TRUE
     }
